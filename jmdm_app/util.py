@@ -15,6 +15,39 @@ def app_dir():
     return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
+def machine_id():
+    """An ID for this computer (Windows' MachineGuid), to notice a copy of the
+    app that was moved to another PC."""
+    if os.name == "nt":
+        try:
+            import winreg
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Cryptography",
+                                0, winreg.KEY_READ | winreg.KEY_WOW64_64KEY) as k:
+                return str(winreg.QueryValueEx(k, "MachineGuid")[0])
+        except OSError:
+            pass
+    for path in ("/etc/machine-id", "/var/lib/dbus/machine-id"):
+        try:
+            with open(path, encoding="ascii") as fh:
+                v = fh.read().strip()
+            if v:
+                return v
+        except OSError:
+            pass
+    import uuid
+    return "%012x" % uuid.getnode()
+
+
+def folder_reachable(folder):
+    """False when the folder's drive isn't there (e.g. D: on another PC)."""
+    if not folder:
+        return False
+    drive = os.path.splitdrive(folder)[0]
+    if drive and not os.path.isdir(drive + os.sep):
+        return False
+    return True
+
+
 def default_download_dir():
     if os.name == "nt" and os.path.isdir("D:\\"):
         return "D:\\Downloads"

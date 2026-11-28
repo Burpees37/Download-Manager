@@ -171,3 +171,6 @@ python tools/page_media_grabber.py --from-file pages.txt -o D:\Videos\Show --num
 ```
 
 Pages that build their player with JavaScript won't show anything to it. Use the browser extension's video button for those.
+
+## Sharing the app with another PC
+Copy the whole folder (USB is fine). On the other PC the copy starts fresh: the download list and settings from your PC are moved aside to `jmdm_data\from-another-pc`, not deleted. If the save folder's drive doesn't exist there (e.g. D:), it saves to that PC's Downloads folder instead. Open the app once on the new PC so Brave/Chrome can find it, then load the `extension` folder there too.

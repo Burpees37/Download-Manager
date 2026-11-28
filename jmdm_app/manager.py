@@ -1,5 +1,6 @@
 """The download list, queue, settings and saving."""
 import os
+import shutil
 import json
 import time
 import queue
@@ -8,7 +9,7 @@ import urllib.request
 import urllib.parse
 import urllib.error
 from .config import CAPTURE_KEYS, DEFAULT_CAPTURE_ALWAYS, DEFAULT_CAPTURE_TYPES, OLD_CAPTURE_TYPES, LISTEN_PORT, UA
-from .util import app_dir, clean_err, default_download_dir, is_video_url, is_whole_playlist_url, playlist_url, sanitize, unique_path
+from .util import app_dir, clean_err, default_download_dir, folder_reachable, machine_id, is_video_url, is_whole_playlist_url, playlist_url, sanitize, unique_path
 from .gates import _script_name
 from .updates import have_ytdlp, load_ytdlp
 from .series import fetch_html, find_cover, find_episode_media, find_episodes, parse_items, scan_page, series_title
@@ -54,7 +55,12 @@ class Manager:
         self._lock = threading.RLock()
         self._server = None
         if persist:
+            self.fresh_if_other_pc()
             self.load()
+        if not folder_reachable(self.settings.get("download_dir")):
+            # e.g. D:\Downloads on a PC without a D: drive
+            self.settings["download_dir"] = default_download_dir()
+            self.settings["last_dirs"] = {}
         self.settings["queues"] = clean_queues(self.settings.get("queues"))
         if " ".join(str(self.settings.get("capture_types", "")).split()) == OLD_CAPTURE_TYPES:
             # still the old default list: use the new one (PDFs, documents …)
@@ -72,6 +78,47 @@ class Manager:
     # ---- persistence -----------------------------------------------------
     def _file(self, name):
         return os.path.join(self.data_dir, name)
+
+    MOVED_ASIDE = "from-another-pc"
+
+    def fresh_if_other_pc(self):
+        """A copy of the app moved to another PC starts with an empty list and
+        default settings. The copied files are moved aside, not deleted."""
+        stamp = self._file("machine.txt")
+        here = machine_id()
+        try:
+            with open(stamp, encoding="utf-8") as fh:
+                was = fh.read().strip()
+        except OSError:
+            was = ""
+        if not was:
+            # data from before PCs were stamped: a save folder on a drive this
+            # PC doesn't have means it was copied here from another PC
+            try:
+                with open(self._file("settings.json"), encoding="utf-8") as fh:
+                    old_dir = json.load(fh).get("download_dir")
+                if old_dir and not folder_reachable(old_dir):
+                    was = "unknown PC"
+            except (OSError, ValueError, AttributeError):
+                pass
+        if was and was != here:
+            aside = self._file(self.MOVED_ASIDE)
+            shutil.rmtree(aside, ignore_errors=True)
+            os.makedirs(aside, exist_ok=True)
+            for name in ("downloads.json", "settings.json", "update.log"):
+                if os.path.exists(self._file(name)):
+                    try:
+                        os.replace(self._file(name), os.path.join(aside, name))
+                    except OSError:
+                        pass
+            self.notice = "Started fresh: this copy came from another PC"
+        if was != here:
+            try:
+                os.makedirs(self.data_dir, exist_ok=True)
+                with open(stamp, "w", encoding="utf-8") as fh:
+                    fh.write(here)
+            except OSError:
+                pass
 
     def load(self):
         try:

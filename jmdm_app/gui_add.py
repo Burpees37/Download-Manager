@@ -73,8 +73,9 @@ def height_label(h):
 
 def remembered_folder(settings, category):
     """The last folder used for this type of file, if it still makes sense."""
+    from .util import folder_reachable
     d = (settings.get("last_dirs") or {}).get(category)
-    return d if isinstance(d, str) and d.strip() else ""
+    return d if isinstance(d, str) and d.strip() and folder_reachable(d) else ""
 
 
 def remember_folder(settings, category, folder):
@@ -769,7 +770,22 @@ class AddDialog:
     def submit(self, start=True, qid=None, force=False):
         """Download now: start=True, force=True (starts even in a waiting queue).
         Add to a queue: start=True, qid=that queue. Add paused: start=False."""
+        try:
+            self._submit(start, qid, force)
+        except Exception as e:              # never fail silently
+            self.c["messagebox"].showerror("Add download", f"Couldn't add it: {clean_err(e)}",
+                                           parent=self.win)
+
+    def _submit(self, start=True, qid=None, force=False):
         c, mgr = self.c, self.mgr
+        chosen = self.dir_v.get().strip() or mgr.settings["download_dir"]
+        try:
+            os.makedirs(chosen, exist_ok=True)
+        except OSError as e:
+            c["messagebox"].showerror(
+                "Add download", f"Can't save to {chosen}:\n{clean_err(e)}\n\n"
+                "Choose another folder with Browse….", parent=self.win)
+            return
         u = self.url_v.get().strip()
         if not re.match(r"^https?://", u):
             c["messagebox"].showerror("Add download", "Paste a link that starts with http(s)://",
