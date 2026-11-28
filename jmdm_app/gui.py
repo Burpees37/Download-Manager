@@ -72,6 +72,23 @@ def run_gui(initial_url=None):
 
     load_icon_fonts()
     root = tk.Tk()
+    from .errlog import install as install_errlog, log_error
+    install_errlog()
+    shown_error = [0.0]
+
+    def on_tk_error(exc_type, exc, tb):
+        """Any error in the window: saved to error.log and shown (not silent)."""
+        log_error("window", exc_type, exc, tb)
+        if time.time() - shown_error[0] > 10:            # one box at a time
+            shown_error[0] = time.time()
+            try:
+                messagebox.showerror(
+                    "Something went wrong",
+                    f"{exc_type.__name__}: {exc}\n\nDetails were saved to "
+                    "jmdm_data\\error.log. Please send that file to get it fixed.")
+            except Exception:
+                pass
+    root.report_callback_exception = on_tk_error
     root.title(f"{APP_NAME} {VERSION}")
     S = ui_scale(root)
     root.geometry(f"{int(1240 * S)}x{int(760 * S)}")
@@ -1080,42 +1097,15 @@ def run_gui(initial_url=None):
                 req = mgr.incoming.get_nowait()
             except queue.Empty:
                 break
-            if req.get("series"):
-                if mgr.settings.get("ask_before_start", True):
-                    add_dialog(req["url"], "", req["referer"], req["cookie"],
-                               req["user_agent"], False, from_browser=True,
-                               season=True, series_links=req.get("links"))
-                else:
-                    mgr.add_series(req["url"], referer=req["referer"], cookie=req["cookie"],
-                                   user_agent=req["user_agent"], links=req.get("links"))
-                continue
-            if decision_expired(req):
-                continue                               # the browser already kept it
-            same = next((x for x in mgr.downloads if x.id == req.get("mirror_of")), None)
-            if same is not None and messagebox.askyesno(
-                    "Same file from another host",
-                    f"This looks like the same file as\n\n  {same.filename}\n"
-                    f"({human_size(same.size)})\n\nUse it as an extra mirror? Both hosts "
-                    "will download it together, so their speeds add up.\n\n"
-                    "Or download it separately.", yes="Use as mirror",
-                    no="Download separately") and settle(req, True):
-                mgr.add_mirror(same, req["url"], req["referer"], req["cookie"],
-                               req["user_agent"])
-                pending_select[0] = same.id
-                continue
-            if req["video"] and not req["filename"] and req.get("title") \
-                    and not is_video_url(req["url"]):
-                req["filename"] = sanitize(req["title"])   # stream from a generic site
-            if mgr.settings.get("ask_before_start", True):
-                add_dialog(req["url"], req["filename"], req["referer"], req["cookie"],
-                           req["user_agent"], req["video"], from_browser=True, job=req)
-            elif req["video"] and is_whole_playlist_url(req["url"]):
-                mgr.add_playlist(req["url"], referer=req["referer"], cookie=req["cookie"],
-                                 user_agent=req["user_agent"])
-            else:
-                mgr.add(req["url"], filename=req["filename"], referer=req["referer"],
-                        cookie=req["cookie"], user_agent=req["user_agent"],
-                        video=req["video"])
+            try:
+                handle_request(req)
+            except Exception:
+                log_error("browser request " + str(req.get("url", ""))[:200])
+                try:
+                    settle(req, False)                 # the browser downloads it itself
+                except Exception:
+                    pass
+                mgr.notice = "A download from the browser failed to open — see error.log"
         while True:                                    # finished queues
             try:
                 kind, qid = mgr.events.get_nowait()
@@ -1123,6 +1113,44 @@ def run_gui(initial_url=None):
                 break
             if kind == "queue_done":
                 when_done_dialog(qid)
+
+    def handle_request(req):
+        if req.get("series"):
+            if mgr.settings.get("ask_before_start", True):
+                add_dialog(req["url"], "", req["referer"], req["cookie"],
+                           req["user_agent"], False, from_browser=True,
+                           season=True, series_links=req.get("links"))
+            else:
+                mgr.add_series(req["url"], referer=req["referer"], cookie=req["cookie"],
+                               user_agent=req["user_agent"], links=req.get("links"))
+            return
+        if decision_expired(req):
+            return                                 # the browser already kept it
+        same = next((x for x in mgr.downloads if x.id == req.get("mirror_of")), None)
+        if same is not None and messagebox.askyesno(
+                "Same file from another host",
+                f"This looks like the same file as\n\n  {same.filename}\n"
+                f"({human_size(same.size)})\n\nUse it as an extra mirror? Both hosts "
+                "will download it together, so their speeds add up.\n\n"
+                "Or download it separately.", yes="Use as mirror",
+                no="Download separately") and settle(req, True):
+            mgr.add_mirror(same, req["url"], req["referer"], req["cookie"],
+                           req["user_agent"])
+            pending_select[0] = same.id
+            return
+        if req["video"] and not req["filename"] and req.get("title") \
+                and not is_video_url(req["url"]):
+            req["filename"] = sanitize(req["title"])   # stream from a generic site
+        if mgr.settings.get("ask_before_start", True):
+            add_dialog(req["url"], req["filename"], req["referer"], req["cookie"],
+                       req["user_agent"], req["video"], from_browser=True, job=req)
+        elif req["video"] and is_whole_playlist_url(req["url"]):
+            mgr.add_playlist(req["url"], referer=req["referer"], cookie=req["cookie"],
+                             user_agent=req["user_agent"])
+        else:
+            mgr.add(req["url"], filename=req["filename"], referer=req["referer"],
+                    cookie=req["cookie"], user_agent=req["user_agent"],
+                    video=req["video"])
 
     def matches(d, view):
         st = d.status
