@@ -14,7 +14,9 @@ def test_page_like():
     assert not gui_add.page_like("not a link")
 
 
-def test_folder_memory_per_type():
+def test_folder_memory_per_type(monkeypatch):
+    from jmdm_app import util
+    monkeypatch.setattr(util, "folder_reachable", lambda f: True)
     s = {"download_dir": "D:/Downloads"}
     gui_add.remember_folder(s, "Videos", "D:/Anime")
     gui_add.remember_folder(s, "Compressed", "E:/Games")
@@ -34,3 +36,10 @@ def test_labels(tmp_path):
 def test_probe_reports_errors_instead_of_raising():
     r = gui_add.probe_link("http://127.0.0.1:9/nothing.zip")
     assert r["kind"] == "error" and r["error"]
+
+
+def test_remembered_folder_on_missing_drive_is_ignored(monkeypatch):
+    from jmdm_app import util
+    monkeypatch.setattr(util, "folder_reachable", lambda f: not f.startswith("Q:"))
+    s = {"download_dir": "C:/Downloads", "last_dirs": {"Videos": "Q:/Anime"}}
+    assert gui_add.remembered_folder(s, "Videos") == ""
