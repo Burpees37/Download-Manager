@@ -80,6 +80,11 @@ jobs:
           gh release create latest JM-Download-Manager-Windows.zip update.json version.json --prerelease \
             --title "Latest build" --target "$GITHUB_SHA" \
             --notes "Built automatically from the newest code. Unzip, run JM Download Manager.exe, then load the extension folder in Chrome/Edge (see README)."
+          # once a release was left as a draft (hidden: the download link and the
+          # app's update check got "not found"): make sure it's published
+          sleep 5
+          gh release edit latest --draft=false
+          test "$(gh release view latest --json isDraft -q .isDraft)" = "false"
 
       - name: Publish versioned release (when you push a tag like v1.2.0)
         if: startsWith(github.ref, 'refs/tags/v')
