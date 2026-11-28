@@ -179,3 +179,9 @@ Copy the whole folder (USB is fine). On the other PC the copy starts fresh: the 
 The app is a normal folder build: `JM Download Manager.exe` sits next to `_internal` (the app's parts) and `jmdm-host.exe` next to `_host`. Keep them together. Nothing is unpacked to Windows' Temp folder anymore, so the "Failed to load Python DLL" error can't happen, and it starts faster.
 
 **Coming from 1.10.x:** install 1.11.0 by hand once (download the zip, unzip over the old folder, keep `jmdm_data`). Older versions aren't offered 1.11 automatically, because their updater can't copy the parts folders. From 1.11.0 on, **⋯ → Check for updates** works again.
+
+## Compress videos after downloading
+*Options → General → Compress videos after downloading.* Finished videos are re-encoded to H.265 in the background (one at a time, low priority), like HandBrake:
+- **Visually lossless** (default): no visible change, usually 40–60% smaller. **Balanced**: smaller still, a tiny change.
+- The smaller file wins: the compressed one replaces the original only if it saves at least 5%; the original goes to the Recycle Bin. Videos already in H.265 or AV1 are left alone.
+- `.webm` videos become `.mkv` (H.265 can't go in .webm). The list shows the progress, then how much was saved.

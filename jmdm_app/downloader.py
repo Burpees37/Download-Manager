@@ -109,6 +109,7 @@ class Download:
         self.conn_reused = 0        # stats: parts that reused an open connection
         self.splits = 0             # stats: dynamic splits
         self.kicks = 0              # stats: slow/stalled connections replaced
+        self.note = ""              # e.g. "Compressed −48% (1.2 GB → 620 MB)"
 
     # ---- persistence -----------------------------------------------------
     def to_dict(self):
@@ -122,7 +123,8 @@ class Download:
                 "user_agent": self.user_agent, "mirrors": self.mirrors,
                 "status": self.status, "error": self.error, "segments": segs,
                 "downloaded": self.downloaded, "added": self.added,
-                "gate": self.gate, "post": self.post, "queue": self.queue}
+                "gate": self.gate, "post": self.post, "queue": self.queue,
+                "note": self.note}
 
     @classmethod
     def from_dict(cls, manager, d):
@@ -143,6 +145,7 @@ class Download:
         obj.gate = d.get("gate") or {}
         obj.post = d.get("post", "")
         obj.queue = d.get("queue", "main")
+        obj.note = d.get("note", "")
         return obj
 
     # ---- control ---------------------------------------------------------

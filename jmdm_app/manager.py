@@ -17,6 +17,7 @@ from .downloader import Download, RateLimiter
 from .video import VideoDownload
 from .browser import start_listener
 from . import gdrive
+from .compress import Compressor, is_video_file
 from .schedule import MAIN, category_of, clean_queues, default_queues, schedule_events
 import datetime
 
@@ -44,10 +45,14 @@ class Manager:
             "last_update_check": 0,
             "queues": default_queues(),
             "category_folders": False,
+            "compress_videos": False,      # shrink finished videos (H.265)
+            "compress_quality": "visually_lossless",
             "theme": "system",             # system / light / dark
             "sort": "newest",     # save into Downloads\Videos, \Programs …
         }
         self.downloads = []
+        self.compressor = Compressor(self)
+        self._done_ids = None
         self.limiter = RateLimiter()
         self.incoming = queue.Queue()      # requests from the browser extension
         self.notice = ""
@@ -509,10 +514,22 @@ class Manager:
                 self.notice = f"Stopped “{self.queue(qid)['name']}” on schedule"
         self._sched_last = now
 
+    def _compress_new(self, items):
+        """Videos that just finished go to the compressor (if it's switched on)."""
+        if self._done_ids is None:                     # what was finished at start
+            self._done_ids = {d.id for d in items if d.status == "Complete"}
+            return
+        for d in items:
+            if d.status == "Complete" and d.id not in self._done_ids:
+                self._done_ids.add(d.id)
+                if self.settings.get("compress_videos") and is_video_file(d.path):
+                    self.compressor.enqueue(d)
+
     def _step(self):
         """One round of the queue: start what may start, notice finished queues."""
         with self._lock:
             items = list(self.downloads)
+        self._compress_new(items)
         for d in items:
             d.update_speed()
             if d.status == "Paused" and getattr(d, "_requeue", False):
@@ -558,6 +575,7 @@ class Manager:
             time.sleep(0.5)
 
     def shutdown(self):
+        self.compressor.stop()
         for d in list(self.downloads):
             if d.status == "Downloading":
                 d._stop.set()

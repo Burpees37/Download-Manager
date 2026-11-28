@@ -836,6 +836,10 @@ def run_gui(initial_url=None):
         appu_v = tk.BooleanVar(value=s["check_app_updates"])
         ask_v = tk.BooleanVar(value=s["ask_before_start"])
         catf_v = tk.BooleanVar(value=s.get("category_folders", False))
+        comp_v = tk.BooleanVar(value=s.get("compress_videos", False))
+        CQ = {"visually_lossless": "Visually lossless (no visible change)",
+              "balanced": "Balanced (smaller, tiny change)"}
+        compq_v = tk.StringVar(value=CQ.get(s.get("compress_quality"), CQ["visually_lossless"]))
         q_v = tk.StringVar(value=s["video_quality"])
         THEMES = {"system": "Same as Windows", "light": "Light", "dark": "Dark"}
         theme_v = tk.StringVar(value=THEMES.get(s.get("theme", "system"), "Same as Windows"))
@@ -875,6 +879,15 @@ def run_gui(initial_url=None):
                         variable=clip_v).grid(row=n + 1, column=0, columnspan=3, sticky="w")
         ttk.Checkbutton(frm, text="Ask before starting downloads sent from the browser",
                         variable=ask_v).grid(row=n + 2, column=0, columnspan=3, sticky="w")
+        ttk.Checkbutton(frm, text="Compress videos after downloading (H.265, like HandBrake)",
+                        variable=comp_v).grid(row=n + 3, column=0, columnspan=3, sticky="w",
+                                              pady=(8, 0))
+        ttk.Label(frm, text="Compression quality:").grid(row=n + 4, column=0, sticky="w", pady=3)
+        Dropdown(frm, theme, textvariable=compq_v, values=list(CQ.values()),
+                 width=34).grid(row=n + 4, column=1, sticky="w", pady=3)
+        ttk.Label(frm, text="Keeps the smaller file; the original goes to the Recycle Bin. "
+                            "Runs in the background, one video at a time.",
+                  style="Hint.TLabel").grid(row=n + 5, column=0, columnspan=3, sticky="w")
         cap.columnconfigure(1, weight=1)
         ttk.Checkbutton(cap, text="Catch downloads started in the browser",
                         variable=cap_v).grid(row=0, column=0, columnspan=3, sticky="w")
@@ -927,6 +940,9 @@ def run_gui(initial_url=None):
                          clipboard_watch=clip_v.get(),
                          ask_before_start=ask_v.get(),
                          category_folders=catf_v.get(),
+                         compress_videos=comp_v.get(),
+                         compress_quality=next(k for k, v in CQ.items()
+                                               if v == compq_v.get()),
                          auto_update_ytdlp=ytu_v.get(),
                          check_app_updates=appu_v.get(),
                          video_quality=q_v.get())
@@ -1246,8 +1262,18 @@ def run_gui(initial_url=None):
                        state="Failed", state_icon="warn", state_ink="bad")
             return row
         if st == "Complete":
-            row.update(sub=f"Saved to {d.folder}", pct=None, state="Completed",
-                       state_icon="check", state_ink="ok")
+            c = mgr.compressor.state(d)
+            if c and c["state"] == "running":
+                sub = f"Compressing {int(c['pct'] * 100)}% · {c.get('label', '')} H.265"
+                row.update(sub=sub, pct=c["pct"], state="Compressing",
+                           state_icon="check", state_ink="ok")
+            elif c:
+                row.update(sub="Waiting to compress…", pct=None, state="Completed",
+                           state_icon="check", state_ink="ok")
+            else:
+                note = getattr(d, "note", "")
+                row.update(sub=f"Saved to {d.folder}" + (f" · {note}" if note else ""),
+                           pct=None, state="Completed", state_icon="check", state_ink="ok")
             return row
         if running and d.kind == "video":
             sub = f"{host} · {getattr(d, 'quality', 'best')} quality"
