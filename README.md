@@ -174,3 +174,8 @@ Pages that build their player with JavaScript won't show anything to it. Use the
 
 ## Sharing the app with another PC
 Copy the whole folder (USB is fine). On the other PC the copy starts fresh: the download list and settings from your PC are moved aside to `jmdm_data\from-another-pc`, not deleted. If the save folder's drive doesn't exist there (e.g. D:), it saves to that PC's Downloads folder instead. Open the app once on the new PC so Brave/Chrome can find it, then load the `extension` folder there too.
+
+## The app folder (from 1.11.0)
+The app is a normal folder build: `JM Download Manager.exe` sits next to `_internal` (the app's parts) and `jmdm-host.exe` next to `_host`. Keep them together. Nothing is unpacked to Windows' Temp folder anymore, so the "Failed to load Python DLL" error can't happen, and it starts faster.
+
+**Coming from 1.10.x:** install 1.11.0 by hand once (download the zip, unzip over the old folder, keep `jmdm_data`). Older versions aren't offered 1.11 automatically, because their updater can't copy the parts folders. From 1.11.0 on, **⋯ → Check for updates** works again.

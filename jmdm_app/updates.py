@@ -13,7 +13,10 @@ from .util import app_dir
 from .net import _ssl_ctx
 
 REPO = "Burpees37/Download-Manager"
-APP_UPDATE_INFO = f"https://github.com/{REPO}/releases/download/latest/version.json"
+# update.json (from 1.11.0, the folder build). version.json stays frozen at
+# 1.10.4 for older copies: their updater copies only loose files, which would
+# break the folder build, so they are not offered it (install 1.11 by hand once).
+APP_UPDATE_INFO = f"https://github.com/{REPO}/releases/download/latest/update.json"
 APP_UPDATE_ZIP = f"https://github.com/{REPO}/releases/download/latest/JM-Download-Manager-Windows.zip"
 YTDLP_LATEST = "https://github.com/yt-dlp/yt-dlp/releases/latest"
 YTDLP_FILE = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp"
@@ -280,6 +283,18 @@ def prepare_app_update(progress=lambda done, total: None, pid=None):
     if os.path.isdir(os.path.join(new, "extension")):
         lines.append(f'xcopy /e /i /y /q "{os.path.join(new, "extension")}" '
                      f'"{os.path.join(here, "extension")}" >nul && echo replaced extension >> %LOG%')
+    # the app's own folders (_internal: the app's parts; _host: the browser
+    # helper's): mirrored, so files the new version dropped go too
+    dirs = sorted(d for d in os.listdir(new) if os.path.isdir(os.path.join(new, d))
+                  and d not in ("extension", "jmdm_data"))
+    for d in dirs:
+        if d == "_host":
+            lines.append('taskkill /F /IM "jmdm-host.exe" >nul 2>&1')
+        mode = "/MIR" if d.startswith("_") else "/E"
+        lines += [f'robocopy "{os.path.join(new, d)}" "{os.path.join(here, d)}" {mode} '
+                  f'/R:30 /W:1 /NFL /NDL /NJH /NJS /NP >nul',
+                  f'if errorlevel 8 (echo FAILED to replace folder {d} >> %LOG%) '
+                  f'else (echo replaced folder {d} >> %LOG%)']
     # start the new app, then remove this folder (the script included)
     lines += ["echo starting the app >> %LOG%", f'start "" "{exe}"', 'cd /d "%TEMP%"',
               f'(goto) 2>nul & rd /s /q "{work}"']

@@ -93,6 +93,7 @@ def test_app_update(isolated, server, monkeypatch):
         for n in ("JM Download Manager.exe", "jmdm-host.exe", "README.md"):
             z.writestr(n, "x")
         z.writestr("extension/manifest.json", json.dumps({"version": "1.1.0"}))
+        z.writestr("_internal/python312.dll", "x")                # folder build parts
     server.httpd.blobs["zip"] = buf.getvalue()
     server.httpd.blobs["info"] = json.dumps({"version": "9.0.0", "build": 50}).encode()
     monkeypatch.setattr(updates, "APP_UPDATE_INFO", server.url("/blob?b=info"))
@@ -113,6 +114,9 @@ def test_app_update(isolated, server, monkeypatch):
     assert f"set PID={os.getpid()}" in script
     assert 'find /i ".exe"' in script                        # exact-process wait
     assert script.count("copy /y") == 3 and "xcopy" in script
+    # the parts folder is mirrored (1.11 folder build), after the app closed
+    assert re.search(r'robocopy "[^"]*_internal" "[^"]*_internal" /MIR', script)
+    assert script.index(":closed") < script.index("robocopy")
     # Waits must work without a console: "timeout" quits at once there, which
     # made the old script give up before the app had closed (update did nothing).
     assert "timeout" not in script and script.count("ping -n 2 127.0.0.1") >= 3
@@ -141,11 +145,17 @@ def test_app_update_really_swaps_files(isolated, server, monkeypatch):
     shutil.copy(old_exe, exe)
     shutil.copy(old_exe, app / "jmdm-host.exe")
     buf = io.BytesIO()
+    os.makedirs(app / "_internal")
+    (app / "_internal" / "old-only.dll").write_text("stale")
+    (app / "_internal" / "python312.dll").write_text("old")
     with zipfile.ZipFile(buf, "w") as z:
         z.write(new_exe, "JM Download Manager.exe")
         z.write(new_exe, "jmdm-host.exe")
         z.writestr("README.md", "new")
         z.writestr("extension/manifest.json", json.dumps({"version": "2.0.0"}))
+        z.writestr("_internal/python312.dll", "new")
+        z.writestr("_internal/sub/data.txt", "new")
+        z.writestr("_host/python312.dll", "new")
     server.httpd.blobs["zip"] = buf.getvalue()
     monkeypatch.setattr(updates, "APP_UPDATE_ZIP", server.url("/blob?b=zip"))
     # the running app: holds its .exe open for ~6 s
@@ -170,6 +180,10 @@ def test_app_update_really_swaps_files(isolated, server, monkeypatch):
         assert (app / "README.md").read_text() == "new"
         assert json.loads((app / "extension" / "manifest.json").read_text())["version"] == "2.0.0"
         assert (app / "jmdm_data" / "settings.json").read_text() == '{"keep": 1}'
+        assert (app / "_internal" / "python312.dll").read_text() == "new", text
+        assert (app / "_internal" / "sub" / "data.txt").read_text() == "new", text
+        assert not (app / "_internal" / "old-only.dll").exists(), text   # mirrored
+        assert (app / "_host" / "python312.dll").read_text() == "new", text
         assert "FAILED" not in text, text
     finally:
         if running.poll() is None:
@@ -206,19 +220,21 @@ def test_packaged_app_updates_itself(isolated, server, tmp_path_factory):
     build = tmp_path_factory.mktemp("fakebuild")
     (build / "fakeapp.py").write_text(FAKE_APP)
     repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    subprocess.run([sys.executable, "-m", "PyInstaller", "--noconfirm", "--onefile", "--windowed",
+    subprocess.run([sys.executable, "-m", "PyInstaller", "--noconfirm", "--onedir", "--windowed",
                     "--name", "fakeapp", "--paths", repo, "--distpath", str(build / "dist"),
                     "--workpath", str(build / "work"), "--specpath", str(build),
                     str(build / "fakeapp.py")], check=True, capture_output=True, timeout=600)
     app = isolated
     os.makedirs(app / "jmdm_data")
     exe = app / "JM Download Manager.exe"
-    shutil.copy(build / "dist" / "fakeapp.exe", exe)
+    shutil.copy(build / "dist" / "fakeapp" / "fakeapp.exe", exe)
+    shutil.copytree(build / "dist" / "fakeapp" / "_internal", app / "_internal")
     new_exe = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "HOSTNAME.EXE")
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as z:
         z.write(new_exe, "JM Download Manager.exe")
         z.writestr("README.md", "new")
+        z.writestr("_internal/marker.txt", "new parts")
     server.httpd.blobs["zip"] = buf.getvalue()
     subprocess.Popen([str(exe), str(app), server.url("/blob?b=zip")])
     log = app / "jmdm_data" / "update.log"
@@ -234,3 +250,4 @@ def test_packaged_app_updates_itself(isolated, server, tmp_path_factory):
     assert not err, err
     assert "starting the app" in text and "FAILED" not in text, text
     assert exe.read_bytes() == open(new_exe, "rb").read(), text
+    assert (app / "_internal" / "marker.txt").read_text() == "new parts", text

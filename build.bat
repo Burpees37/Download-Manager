@@ -1,16 +1,17 @@
 @echo off
-rem Builds "JM Download Manager.exe" and installs it to D:\JM-Download-Manager
+rem Builds "JM Download Manager.exe" (folder build) and installs it to D:\JM-Download-Manager
 cd /d "%~dp0"
 echo Installing build tools...
 python -m pip install --upgrade pyinstaller yt-dlp certifi sv-ttk pillow || goto :nopython
-python -m PyInstaller --noconfirm --onefile --windowed --name "JM Download Manager" ^
+python -m PyInstaller --noconfirm --onedir --windowed --name "JM Download Manager" ^
   --icon jmdm.ico --collect-submodules yt_dlp --collect-data sv_ttk --add-data "jmdm_app/icons;jmdm_app/icons" jmdm.py || goto :fail
-python -m PyInstaller --noconfirm --onefile --windowed --name jmdm-host native_host.py || goto :fail
+python -m PyInstaller --noconfirm --onedir --windowed --contents-directory _host --name jmdm-host native_host.py || goto :fail
 set DEST=D:\JM-Download-Manager
 if not exist D:\ set DEST=%USERPROFILE%\JM-Download-Manager
 if not exist "%DEST%" mkdir "%DEST%"
-copy /y "dist\JM Download Manager.exe" "%DEST%\" >nul
-copy /y "dist\jmdm-host.exe" "%DEST%\" >nul
+rem folder build: each .exe with its parts folder (_internal, _host)
+xcopy /e /i /y "dist\JM Download Manager" "%DEST%" >nul
+xcopy /e /i /y "dist\jmdm-host" "%DEST%" >nul
 xcopy /e /i /y extension "%DEST%\extension" >nul
 echo.
 echo Done! App installed to %DEST%
