@@ -67,6 +67,12 @@ const fb = await new Promise(r => listeners.om({ type: "choices", frameUrl: "htt
   videoUrl: "https://www.facebook.com/watch/?v=123" },
   { tab: { id: 9, url: "https://www.facebook.com/", title: "(1) Facebook" } }, r));
 out.fbFeed = fb.choices.map(c => c.url + "|" + c.video).join(";") + "|title=" + fb.title;
+const ytHome = await new Promise(r => listeners.om({ type: "choices", frameUrl: "https://www.youtube.com/" },
+  { tab: { id: 11, url: "https://www.youtube.com/", title: "YouTube" } }, r));
+out.ytHome = ytHome.choices.length;
+const ytWatch = await new Promise(r => listeners.om({ type: "choices", frameUrl: "https://www.youtube.com/watch?v=abc" },
+  { tab: { id: 12, url: "https://www.youtube.com/watch?v=abc", title: "x" } }, r));
+out.ytWatch = ytWatch.choices.map(c => c.url).join(",");
 out.driveButton = ch.choices.map(c => c.label + "|" + c.video).join(";");
 // episode sites: the player frame moves on to the next episode
 const seen = (url, frameId, ct = "application/vnd.apple.mpegurl") => listeners.ohr(

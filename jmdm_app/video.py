@@ -154,6 +154,11 @@ class VideoDownload(Download):
                 if info and not self.path:
                     self.path = ydl.prepare_filename(info)
                     self.filename = os.path.basename(self.path)
+            saved = self.path and os.path.isfile(self.path) and os.path.getsize(self.path) > 0
+            if not saved and not self.downloaded:
+                # e.g. a page with no single video: never a "finished" 0-byte item
+                raise RuntimeError("No video found at this link — open the video itself "
+                                   "and try again")
             if ffmpeg and self.path and os.path.isfile(self.path):
                 self._make_playable(ffmpeg)
             if self.size is None or self.size < 0:

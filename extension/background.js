@@ -439,6 +439,10 @@ function choicesFor(tab, frameUrl, src, videoUrl) {
     return out;                                   // Drive's player only streams small pieces
   }
   if (page && isVideoSite(page)) {
+    // a YouTube page that isn't one video (home, search, a channel): sending
+    // it gave an empty "0 byte" download — the button asks for a video instead
+    if (/(^|\.)youtube\.com$/.test(host(page)) &&
+        !/^\/(watch|shorts\/|live\/|embed\/)/.test(new URL(page).pathname)) return out;
     out.push({ label: "This video (best quality)", url: page, video: true });
     return out;                                   // yt-dlp handles these sites fully
   }

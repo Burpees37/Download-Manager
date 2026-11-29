@@ -8,6 +8,7 @@
   const dismissed = new WeakSet();     // videos you closed the button on (✕)
   let host = null, root = null, btn = null, menu = null, current = null;
   let hovered = null;                  // the video under the mouse pointer
+  let currentLink = "";                // its own address, read while it's on screen
   let overButton = false;
 
   api.storage.local.get("button").then(({ button = true }) => { enabled = button; place(); });
@@ -112,6 +113,9 @@
     }
     if (!host) build();
     if (v !== current && menu) menu.hidden = true;
+    // YouTube moves a thumbnail's preview player away once the mouse leaves
+    // the thumbnail for our button: read the video's link now, not on click
+    if (v !== current || !currentLink) currentLink = videoLink(v);
     current = v;
     const r = v.getBoundingClientRect();
     const narrow = r.width < 260;
@@ -177,7 +181,7 @@
     e.stopPropagation();
     if (!menu.hidden) { menu.hidden = true; return; }
     const src = current && current.currentSrc;
-    const videoUrl = videoLink(current);
+    const videoUrl = videoLink(current) || currentLink;
     let r;
     try {
       r = await api.runtime.sendMessage({ type: "choices", frameUrl: location.href, src, videoUrl });
@@ -188,7 +192,9 @@
     if (!choices.length) {
       const n = document.createElement("div");
       n.className = "note";
-      n.textContent = "No downloadable stream found yet — press play, then try again.";
+      n.textContent = /(^|\.)youtube\.com$/.test(location.hostname)
+        ? "Point at a video (or open it), then click Download."
+        : "No downloadable stream found yet — press play, then try again.";
       menu.appendChild(n);
     }
     for (const c of choices) {

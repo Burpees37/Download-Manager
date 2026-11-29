@@ -38,4 +38,6 @@ def test_catch_rules():
                    "ep1": ["ep1/master.m3u8"], "ep2": ["ep2/master.m3u8"],
                    "reloaded": ["ep.site/watch"], "ep3": ["ep3/master.m3u8"],
                    # 1.8.1: a feed video sends its own address, not the feed's
-                   "fbFeed": "https://www.facebook.com/watch/?v=123|true|title="}
+                   "fbFeed": "https://www.facebook.com/watch/?v=123|true|title=",
+                   # 1.8.3: YouTube's home page is not a video (gave 0-byte items)
+                   "ytHome": 0, "ytWatch": "https://www.youtube.com/watch?v=abc"}
