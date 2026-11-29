@@ -99,6 +99,10 @@
   }, { passive: true, capture: true });
 
   function place() {
+    // Mouse on the button: keep it exactly where it is. Sites stop a thumbnail's
+    // hover preview as soon as the mouse moves onto our button, and following
+    // that made the button jump away and back in a loop (YouTube).
+    if (overButton && current && host && host.style.display !== "none") return;
     if (hovered && !(hovered.isConnected && usable(hovered, 140, 90))) hovered = null;
     const v = !enabled ? null : (hovered || (overButton && current) || bestVideo());
     if (!v) {
@@ -123,7 +127,20 @@
   // the feed, which the video finder can't use).
   const POST_LINK = /^https:\/\/(www\.|m\.|web\.)?facebook\.com\/(reel\/\d+|[^?#]*\/videos\/(\w+\/)?\d+|watch\/?\?v=\d+)/;
   function videoLink(v) {
-    if (!v || !/(^|\.)facebook\.com$/.test(location.hostname)) return "";
+    if (!v) return "";
+    if (/(^|\.)youtube\.com$/.test(location.hostname)) {
+      // a thumbnail's hover preview: the link around it is that video's page
+      const a = v.closest('a[href*="/watch?v="], a[href*="/shorts/"]');
+      if (a && a.href !== location.href) {
+        const u = new URL(a.href, location.href);
+        const id = u.searchParams.get("v");
+        if (id) return "https://www.youtube.com/watch?v=" + id;
+        const m = /\/shorts\/([\w-]+)/.exec(u.pathname);
+        if (m) return "https://www.youtube.com/shorts/" + m[1];
+      }
+      return "";
+    }
+    if (!/(^|\.)facebook\.com$/.test(location.hostname)) return "";
     const tagged = v.closest("[data-video-id]");
     const id = tagged && tagged.getAttribute("data-video-id");
     if (id && /^\d+$/.test(id)) return "https://www.facebook.com/watch/?v=" + id;
