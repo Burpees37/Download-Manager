@@ -282,7 +282,12 @@ class Boxes:
         win = tk.Toplevel(parent or self.root)
         win.withdraw()
         win.title(title)
-        win.transient(parent or self.root)
+        owner = parent or self.root
+        try:
+            if owner.state() == "normal":        # not tied to a minimized window
+                win.transient(owner)
+        except tk.TclError:
+            pass
         win.resizable(False, False)
         frm = ttk.Frame(win, padding=(int(20 * S), int(18 * S)))
         frm.pack(fill="both", expand=True)

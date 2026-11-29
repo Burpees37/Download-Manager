@@ -40,7 +40,7 @@ def site_name(url):
     return host[4:] if host.startswith("www.") else host
 
 
-def run_gui(initial_url=None):
+def run_gui(initial_url=None, background=False):
     import tkinter as tk
     from tkinter import ttk, filedialog
     from .gui_popups import Boxes, Dropdown, PopupMenu
@@ -93,6 +93,8 @@ def run_gui(initial_url=None):
     S = ui_scale(root)
     root.geometry(f"{int(1240 * S)}x{int(760 * S)}")
     root.minsize(int(900 * S), int(560 * S))
+    if background:
+        root.iconify()          # started by the browser: stay in the taskbar
     theme = Theme(root, mgr.settings.get("theme", "system"), S)
     use_icon_font(theme.icon)
     pad = int(16 * S)
@@ -185,10 +187,13 @@ def run_gui(initial_url=None):
         return s[2:] if s.startswith("q:") and mgr.queue(s[2:]) else None
 
     def new_dialog():
-        """A dialog window, kept hidden until show_dialog() has placed it."""
+        """A dialog window, kept hidden until show_dialog() has placed it.
+        Tied to the app window only while that window is on screen: a dialog
+        tied to a minimized window pulls it back up (or stays hidden)."""
         win = tk.Toplevel(root)
         win.withdraw()
-        win.transient(root)
+        if root.state() == "normal":
+            win.transient(root)
         return win
 
     def show_dialog(win):
@@ -199,7 +204,7 @@ def run_gui(initial_url=None):
         rw, rh = root.winfo_width(), root.winfo_height()
         x = rx + max(int(20 * S), (rw - w) // 2)
         y = ry + max(int(20 * S), (rh - h) // 3)
-        if root.state() == "withdrawn" or rw <= 1:            # app window not shown
+        if root.state() != "normal" or rw <= 1:               # app window not shown
             x = (win.winfo_screenwidth() - w) // 2
             y = (win.winfo_screenheight() - h) // 3
         win.geometry(f"+{x}+{y}")

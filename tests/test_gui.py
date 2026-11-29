@@ -280,3 +280,41 @@ def test_dialog_colours_follow_the_theme(tmp_path, monkeypatch):
         pytest.skip("sv_ttk not installed")
     bad = [g for g in got if g[2] != g[4] or g[3] != g[4]]
     assert len(got) == 5 and not bad, got
+
+
+@pytest.mark.skipif(not _can_open() or os.name != "nt",
+                    reason="minimizing needs a window manager (checked on Windows)")
+def test_started_by_browser_stays_minimized(tmp_path, monkeypatch):
+    """--background: the app window starts minimized, and Add download pops up
+    on its own without bringing the app window back."""
+    from jmdm_app import gui, manager
+    monkeypatch.setattr(manager, "app_dir", lambda: str(tmp_path))
+    real_mgr = manager.Manager.__init__
+
+    def mgr_init(self, *a, **k):
+        real_mgr(self, *a, **k)
+        self.settings.update(download_dir=str(tmp_path / "dl"), clipboard_watch=False,
+                             auto_update_ytdlp=False, check_app_updates=False, listen_port=0)
+    monkeypatch.setattr(manager.Manager, "__init__", mgr_init)
+    monkeypatch.setattr(gui, "Manager", manager.Manager)
+    real_loop = tk.Tk.mainloop
+    seen = {}
+
+    def loop(self, n=0):
+        U = gui.UI
+
+        def look():
+            seen["root"] = self.state()
+            d = U["add_dialog"]("https://example.com/file.zip")
+            self.update()
+            seen["dialog"] = d.win.state()
+            seen["tied"] = str(d.win.wm_transient())
+            seen["root_after"] = self.state()
+            d.cancel()
+        self.after(800, look)
+        self.after(1600, lambda: (U["mgr"].shutdown(), self.destroy()))
+        real_loop(self, n)
+    monkeypatch.setattr(tk.Tk, "mainloop", loop)
+    gui.run_gui(background=True)
+    assert seen["root"] == "iconic" and seen["root_after"] == "iconic", seen
+    assert seen["dialog"] == "normal" and seen["tied"] == "", seen

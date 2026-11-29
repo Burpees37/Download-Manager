@@ -71,13 +71,13 @@ def launch():
         return True
     exe = os.path.join(here(), APP_EXE)
     if os.path.isfile(exe):
-        cmd = [exe]
+        cmd = [exe, "--background"]           # minimized: only Add download pops up
     else:                                   # running from source
         py = sys.executable
         if os.name == "nt" and py.lower().endswith("python.exe"):
             pyw = py[:-10] + "pythonw.exe"
             py = pyw if os.path.isfile(pyw) else py
-        cmd = [py, os.path.join(here(), "jmdm.py")]
+        cmd = [py, os.path.join(here(), "jmdm.py"), "--background"]
     flags = 0
     if os.name == "nt":
         # Browsers run the helper inside a job object; break away so the app
