@@ -5,6 +5,7 @@ import re
 import json
 import shutil
 import threading
+import http.client
 import urllib.request
 import urllib.parse
 import urllib.error
@@ -101,6 +102,51 @@ def _ver_tuple(v):
 def _get(url, timeout=30):
     req = urllib.request.Request(url, headers={"User-Agent": f"{APP_NAME}/{VERSION}"})
     return urllib.request.urlopen(req, timeout=timeout, context=_ssl_ctx())
+
+
+def download_resumable(url, path, progress=lambda done, total: None, tries=6):
+    """Download url to path. A dropped connection resumes where it stopped
+    (HTTP Range) instead of leaving a cut-off file: a cut-off zip used to
+    fail as "File is not a zip file". Returns the bytes saved."""
+    import time
+    done, total = 0, 0
+    with open(path, "wb"):
+        pass
+    for attempt in range(1, tries + 1):
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": f"{APP_NAME}/{VERSION}"})
+            if done:
+                req.add_header("Range", f"bytes={done}-")
+            with urllib.request.urlopen(req, timeout=60, context=_ssl_ctx()) as r:
+                if done and r.status != 206:           # no resume: start over
+                    done = 0
+                    open(path, "wb").close()
+                if not total:
+                    n = int(r.headers.get("Content-Length") or 0)
+                    total = n + done if n else 0
+                with open(path, "ab") as fh:
+                    while True:
+                        chunk = r.read(1 << 20)
+                        if not chunk:
+                            break
+                        fh.write(chunk)
+                        done += len(chunk)
+                        progress(done, total)
+            if not total or done >= total:
+                return done
+            _log(f"download cut off at {done} of {total} bytes (try {attempt}); resuming")
+        except urllib.error.HTTPError as e:
+            if e.code in (403, 404, 410):              # not there: retrying won't help
+                raise
+            _log(f"download interrupted at {done} bytes (try {attempt}): {e}")
+            if attempt == tries:
+                raise
+        except (OSError, http.client.HTTPException) as e:
+            _log(f"download interrupted at {done} bytes (try {attempt}): {e}")
+            if attempt == tries:
+                raise
+        time.sleep(min(2 * attempt, 8))
+    raise OSError(f"the download stopped at {done} of {total} bytes")
 
 
 def latest_ytdlp_version():
@@ -213,16 +259,13 @@ def prepare_app_update(progress=lambda done, total: None, pid=None):
     os.makedirs(work)
     zpath = os.path.join(work, "update.zip")
     _log(f"---- update from {VERSION} (build {BUILD}), app in {here}")
-    with _get(APP_UPDATE_ZIP, timeout=60) as r, open(zpath, "wb") as fh:
-        total = int(r.headers.get("Content-Length") or 0)
-        done = 0
-        while True:
-            chunk = r.read(1 << 20)
-            if not chunk:
-                break
-            fh.write(chunk)
-            done += len(chunk)
-            progress(done, total)
+    done = download_resumable(APP_UPDATE_ZIP, zpath, progress)
+    if not zipfile.is_zipfile(zpath):
+        with open(zpath, "rb") as fh:
+            head = fh.read(80)
+        _log(f"the download isn't a zip ({done} bytes, starts with {head[:40]!r})")
+        raise ValueError("the update didn't download completely — check your connection "
+                         "and try again")
     new = os.path.join(work, "new")
     with zipfile.ZipFile(zpath) as zf:
         zf.extractall(new)
