@@ -47,6 +47,7 @@ class Manager:
             "category_folders": False,
             "compress_videos": False,      # shrink finished videos (H.265)
             "compress_quality": "visually_lossless",
+            "play_everywhere": True,       # convert H.265/AV1/VP9 videos to H.264
             "theme": "system",             # system / light / dark
             "sort": "newest",     # save into Downloads\Videos, \Programs …
         }
@@ -444,15 +445,23 @@ class Manager:
         with self._lock:
             if d in self.downloads:
                 self.downloads.remove(d)
+        targets = []
+        unfinished = d.status != "Complete"
         if d.path:
-            targets = [d.path + ".part"]
-            if delete_file:
+            targets.append(d.path + ".part")
+            if delete_file or unfinished:
                 targets.append(d.path)
-            for p in targets:
-                try:
+        if unfinished:
+            # a half-done video's pieces (name.f137.mp4.part, .ytdl …) are
+            # useless once it's removed: always clean them up
+            for p in getattr(d, "partials", []) or []:
+                targets += [p, p + ".part", p + ".ytdl"]
+        for p in dict.fromkeys(targets):
+            try:
+                if os.path.isfile(p):
                     os.remove(p)
-                except OSError:
-                    pass
+            except OSError:
+                pass
         self.mark_dirty()
 
     # ---- queues -----------------------------------------------------------
@@ -522,7 +531,8 @@ class Manager:
         for d in items:
             if d.status == "Complete" and d.id not in self._done_ids:
                 self._done_ids.add(d.id)
-                if self.settings.get("compress_videos") and is_video_file(d.path):
+                if is_video_file(d.path) and (self.settings.get("compress_videos") or
+                                              self.settings.get("play_everywhere", True)):
                     self.compressor.enqueue(d)
 
     def _step(self):

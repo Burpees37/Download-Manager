@@ -842,6 +842,7 @@ def run_gui(initial_url=None, background=False):
         ask_v = tk.BooleanVar(value=s["ask_before_start"])
         catf_v = tk.BooleanVar(value=s.get("category_folders", False))
         comp_v = tk.BooleanVar(value=s.get("compress_videos", False))
+        play_v = tk.BooleanVar(value=s.get("play_everywhere", True))
         CQ = {"visually_lossless": "Visually lossless (no visible change)",
               "balanced": "Balanced (smaller, tiny change)"}
         compq_v = tk.StringVar(value=CQ.get(s.get("compress_quality"), CQ["visually_lossless"]))
@@ -884,7 +885,7 @@ def run_gui(initial_url=None, background=False):
                         variable=clip_v).grid(row=n + 1, column=0, columnspan=3, sticky="w")
         ttk.Checkbutton(frm, text="Ask before starting downloads sent from the browser",
                         variable=ask_v).grid(row=n + 2, column=0, columnspan=3, sticky="w")
-        ttk.Checkbutton(frm, text="Compress videos after downloading (H.265, like HandBrake)",
+        ttk.Checkbutton(frm, text="Compress videos after downloading (like HandBrake)",
                         variable=comp_v).grid(row=n + 3, column=0, columnspan=3, sticky="w",
                                               pady=(8, 0))
         ttk.Label(frm, text="Compression quality:").grid(row=n + 4, column=0, sticky="w", pady=3)
@@ -893,6 +894,12 @@ def run_gui(initial_url=None, background=False):
         ttk.Label(frm, text="Keeps the smaller file; the original goes to the Recycle Bin. "
                             "Runs in the background, one video at a time.",
                   style="Hint.TLabel").grid(row=n + 5, column=0, columnspan=3, sticky="w")
+        ttk.Checkbutton(frm, text="Make videos play everywhere (convert H.265/AV1/VP9 to H.264)",
+                        variable=play_v).grid(row=n + 6, column=0, columnspan=3, sticky="w",
+                                              pady=(8, 0))
+        ttk.Label(frm, text="Fixes a black picture with sound in Windows' own player. "
+                            "Compressing then also saves H.264.",
+                  style="Hint.TLabel").grid(row=n + 7, column=0, columnspan=3, sticky="w")
         cap.columnconfigure(1, weight=1)
         ttk.Checkbutton(cap, text="Catch downloads started in the browser",
                         variable=cap_v).grid(row=0, column=0, columnspan=3, sticky="w")
@@ -946,6 +953,7 @@ def run_gui(initial_url=None, background=False):
                          ask_before_start=ask_v.get(),
                          category_folders=catf_v.get(),
                          compress_videos=comp_v.get(),
+                         play_everywhere=play_v.get(),
                          compress_quality=next(k for k, v in CQ.items()
                                                if v == compq_v.get()),
                          auto_update_ytdlp=ytu_v.get(),
@@ -1269,11 +1277,13 @@ def run_gui(initial_url=None, background=False):
         if st == "Complete":
             c = mgr.compressor.state(d)
             if c and c["state"] == "running":
-                sub = f"Compressing {int(c['pct'] * 100)}% · {c.get('label', '')} H.265"
-                row.update(sub=sub, pct=c["pct"], state="Compressing",
+                verb = c.get("verb", "Compressing")
+                sub = f"{verb} {int(c['pct'] * 100)}%" + (
+                    f" · {c['label']}" if verb == "Compressing" and c.get("label") else "")
+                row.update(sub=sub, pct=c["pct"], state=verb,
                            state_icon="check", state_ink="ok")
             elif c:
-                row.update(sub="Waiting to compress…", pct=None, state="Completed",
+                row.update(sub="Checking the video…", pct=None, state="Completed",
                            state_icon="check", state_ink="ok")
             else:
                 note = getattr(d, "note", "")

@@ -43,7 +43,8 @@ def test_compresses_and_replaces(tmp_path, monkeypatch):
     src = tmp_path / "clip.mp4"
     make_video(src)
     before = os.path.getsize(src)
-    c, d = fake({"compress_quality": "visually_lossless"}, src)
+    c, d = fake({"compress_videos": True, "play_everywhere": False,
+                 "compress_quality": "visually_lossless"}, src)
     c.compress(d)
     assert d.note.startswith("Compressed −"), d.note
     assert d.path == str(src) and os.path.getsize(src) < before * 0.95
@@ -57,7 +58,7 @@ def test_skips_h265(tmp_path, monkeypatch):
     src = tmp_path / "already.mp4"
     make_video(src, "libx265", ("-crf", "28", "-x265-params", "log-level=error"))
     data = src.read_bytes()
-    c, d = fake({}, src)
+    c, d = fake({"compress_videos": True, "play_everywhere": False}, src)
     c.compress(d)
     assert "Already compact" in d.note and src.read_bytes() == data
 
@@ -69,7 +70,7 @@ def test_webm_becomes_mkv(tmp_path, monkeypatch):
     subprocess.run([FF, "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i",
                     "testsrc2=size=640x360:rate=30:duration=3", "-c:v", "libvpx", "-b:v", "8M",
                     str(src)], check=True)
-    c, d = fake({}, src)
+    c, d = fake({"compress_videos": True, "play_everywhere": False}, src)
     c.compress(d)
     if d.note.startswith("Compressed"):
         assert d.path.endswith(".mkv") and not src.exists()
@@ -94,11 +95,64 @@ def test_finished_video_is_queued_when_switched_on(tmp_path, monkeypatch):
         m._compress_new([d])                       # first look: remembers what's done
         d.status = "Complete"
         m.settings["compress_videos"] = False
+        m.settings["play_everywhere"] = False
         m._compress_new([d])
         assert queued == []
         d2 = types.SimpleNamespace(id="v2", status="Complete", path=str(tmp_path / "w.mkv"))
         m.settings["compress_videos"] = True
         m._compress_new([d2])
         assert queued == [d2]
+    finally:
+        m.shutdown()
+
+
+@need
+def test_h265_is_converted_to_h264_to_play_everywhere(tmp_path, monkeypatch):
+    """Black picture with sound in Windows' player: H.265 becomes H.264."""
+    monkeypatch.setattr(compress, "find_ffmpeg", lambda: FF)
+    src = tmp_path / "black.mp4"
+    make_video(src, "libx265", ("-crf", "26", "-x265-params", "log-level=error"))
+    c, d = fake({"play_everywhere": True}, src)          # compression off
+    c.compress(d)
+    assert d.note.startswith("Converted HEVC → H.264"), d.note
+    assert compress.probe(FF, d.path)[1] == "h264" and d.path.endswith(".mp4")
+
+
+@need
+def test_h264_is_left_alone_when_only_playing_everywhere(tmp_path, monkeypatch):
+    monkeypatch.setattr(compress, "find_ffmpeg", lambda: FF)
+    src = tmp_path / "ok.mp4"
+    make_video(src)
+    data = src.read_bytes()
+    c, d = fake({"play_everywhere": True}, src)
+    c.compress(d)
+    assert d.note == "" and src.read_bytes() == data
+
+
+@need
+def test_compress_with_play_everywhere_saves_h264(tmp_path, monkeypatch):
+    monkeypatch.setattr(compress, "find_ffmpeg", lambda: FF)
+    src = tmp_path / "big.mp4"
+    make_video(src)
+    c, d = fake({"compress_videos": True, "play_everywhere": True}, src)
+    c.compress(d)
+    assert compress.probe(FF, d.path)[1] == "h264", d.note
+
+
+def test_removing_an_unfinished_video_cleans_its_pieces(tmp_path):
+    from jmdm_app import manager
+    m = manager.Manager(data_dir=str(tmp_path / "data"))
+    try:
+        pieces = [tmp_path / "clip [x].f137.mp4", tmp_path / "clip [x].f140.m4a"]
+        for p in pieces:
+            p.write_bytes(b"1")
+            (tmp_path / (p.name + ".part")).write_bytes(b"1")
+        (tmp_path / "clip [x].f137.mp4.ytdl").write_bytes(b"1")
+        d = types.SimpleNamespace(id="u1", status="Downloading", path="", note="",
+                                  partials=[str(p) for p in pieces],
+                                  pause=lambda: None, join=lambda t=None: None)
+        m.downloads.append(d)
+        m.remove(d, delete_file=False)               # "Remove from list"
+        assert os.listdir(tmp_path) == ["data"]
     finally:
         m.shutdown()

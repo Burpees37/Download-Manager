@@ -110,6 +110,7 @@ class Download:
         self.splits = 0             # stats: dynamic splits
         self.kicks = 0              # stats: slow/stalled connections replaced
         self.note = ""              # e.g. "Compressed −48% (1.2 GB → 620 MB)"
+        self.partials = []          # pieces an unfinished video left (cleaned on remove)
 
     # ---- persistence -----------------------------------------------------
     def to_dict(self):
@@ -124,7 +125,7 @@ class Download:
                 "status": self.status, "error": self.error, "segments": segs,
                 "downloaded": self.downloaded, "added": self.added,
                 "gate": self.gate, "post": self.post, "queue": self.queue,
-                "note": self.note}
+                "note": self.note, "partials": self.partials}
 
     @classmethod
     def from_dict(cls, manager, d):
@@ -146,6 +147,7 @@ class Download:
         obj.post = d.get("post", "")
         obj.queue = d.get("queue", "main")
         obj.note = d.get("note", "")
+        obj.partials = list(d.get("partials") or [])
         return obj
 
     # ---- control ---------------------------------------------------------

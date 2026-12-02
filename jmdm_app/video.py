@@ -101,6 +101,9 @@ class VideoDownload(Download):
                 fname = d.get("filename") or ""
                 if fname:
                     self.filename = os.path.basename(fname)
+                for piece in (fname, d.get("tmpfilename")):
+                    if piece and piece not in self.partials:
+                        self.partials.append(piece)
                 # several streams (video + audio) are downloaded one after the other
                 key = fname
                 self._parts[key] = (part_done, total or 0)
@@ -147,6 +150,9 @@ class VideoDownload(Download):
             opts["ffmpeg_location"] = ffmpeg
             if q != "audio":
                 opts["merge_output_format"] = "mp4"
+                # same resolution: take H.264 + AAC over H.265/AV1/VP9 (those
+                # show a black picture with sound in Windows' own player)
+                opts["format_sort"] = ["res", "vcodec:h264", "acodec:aac"]
         try:
             os.makedirs(self.folder, exist_ok=True)
             with yt_dlp.YoutubeDL(opts) as ydl:

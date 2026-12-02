@@ -185,3 +185,13 @@ The app is a normal folder build: `JM Download Manager.exe` sits next to `_inter
 - **Visually lossless** (default): no visible change, usually 40–60% smaller. **Balanced**: smaller still, a tiny change.
 - The smaller file wins: the compressed one replaces the original only if it saves at least 5%; the original goes to the Recycle Bin. Videos already in H.265 or AV1 are left alone.
 - `.webm` videos become `.mkv` (H.265 can't go in .webm). The list shows the progress, then how much was saved.
+
+## Videos that show a black picture (with sound)
+Windows' own player can't show H.265 (HEVC) and some AV1/VP9 videos without extra add-ons: you hear the sound over a black picture. *Options → General → Make videos play everywhere* (on by default):
+- when a site offers several formats at the same resolution, JMDM takes H.264 + AAC;
+- a finished video in H.265/AV1/VP9 is converted to H.264 in the background (high quality, CRF 18), then replaces the original.
+- With it on, **Compress videos** also saves H.264 (a bit less saving than H.265, but plays everywhere).
+
+DRM-protected streams (Netflix and similar) can't be downloaded; they stay encrypted.
+
+Removing an unfinished download always cleans up its partial files.
