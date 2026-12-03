@@ -74,13 +74,18 @@ def run_gui(initial_url=None, background=False):
     root = tk.Tk()
     from .errlog import install as install_errlog, log_error
     install_errlog()
-    shown_error = [0.0]
+    seen_errors = {}                                     # message -> last logged
 
     def on_tk_error(exc_type, exc, tb):
-        """Any error in the window: saved to error.log and shown (not silent)."""
-        log_error("window", exc_type, exc, tb)
-        if time.time() - shown_error[0] > 10:            # one box at a time
-            shown_error[0] = time.time()
+        """Any error in the window: saved to error.log and shown once (not
+        silent, and not a box every few seconds when it keeps repeating)."""
+        key = f"{exc_type.__name__}: {exc}"
+        now = time.time()
+        first = key not in seen_errors
+        if first or now - seen_errors[key] > 300:        # a repeat: log every 5 min
+            log_error("window" if first else "window (repeating)", exc_type, exc, tb)
+            seen_errors[key] = now
+        if first:
             try:
                 messagebox.showerror(
                     "Something went wrong",
@@ -1280,7 +1285,7 @@ def run_gui(initial_url=None, background=False):
                 verb = c.get("verb", "Compressing")
                 sub = f"{verb} {int(c['pct'] * 100)}%" + (
                     f" · {c['label']}" if verb == "Compressing" and c.get("label") else "")
-                row.update(sub=sub, pct=c["pct"], state=verb,
+                row.update(sub=sub, pct=c["pct"], pct_text=f"{c['pct'] * 100:.0f}%", state=verb,
                            state_icon="check", state_ink="ok")
             elif c:
                 row.update(sub="Checking the video…", pct=None, state="Completed",

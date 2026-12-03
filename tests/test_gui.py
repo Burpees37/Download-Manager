@@ -318,3 +318,43 @@ def test_started_by_browser_stays_minimized(tmp_path, monkeypatch):
     gui.run_gui(background=True)
     assert seen["root"] == "iconic" and seen["root_after"] == "iconic", seen
     assert seen["dialog"] == "normal" and seen["tied"] == "", seen
+
+
+@pytest.mark.skipif(not _can_open(), reason="no display")
+def test_converting_video_row_draws(tmp_path, monkeypatch):
+    """A finished video being converted/compressed shows its progress bar.
+    It once lacked its % label: KeyError 'pct_text' every second."""
+    from jmdm_app import gui, manager
+    monkeypatch.setattr(manager, "app_dir", lambda: str(tmp_path))
+    errors = []
+    monkeypatch.setattr(tk.Tk, "report_callback_exception",
+                        lambda self, *exc: errors.append(exc))
+    real_mgr = manager.Manager.__init__
+
+    def mgr_init(self, *a, **k):
+        real_mgr(self, *a, **k)
+        self.settings.update(download_dir=str(tmp_path / "dl"), clipboard_watch=False,
+                             auto_update_ytdlp=False, check_app_updates=False, listen_port=0)
+    monkeypatch.setattr(manager.Manager, "__init__", mgr_init)
+    monkeypatch.setattr(gui, "Manager", manager.Manager)
+    real_loop = tk.Tk.mainloop
+
+    def loop(self, n=0):
+        U = gui.UI
+        m = U["mgr"]
+
+        def setup():
+            # the handler set by run_gui would show a box: record instead
+            self.report_callback_exception = lambda *exc: errors.append(exc)
+            d = m.add("https://example.com/v.mp4", str(tmp_path), "v.mp4", start=False)
+            d.status = "Complete"
+            m.compressor.states[d.id] = {"state": "running", "pct": 0.42,
+                                         "label": "Converting to H.264", "verb": "Converting"}
+            U["refresh_now"]()
+        self.after(700, setup)
+        self.after(1500, U["refresh_now"])
+        self.after(2200, lambda: (m.shutdown(), self.destroy()))
+        real_loop(self, n)
+    monkeypatch.setattr(tk.Tk, "mainloop", loop)
+    gui.run_gui()
+    assert not errors, errors

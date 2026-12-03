@@ -737,7 +737,7 @@ class DownloadList(tk.Frame):
                 if r["pct"] > 0:
                     rounded_rect(c, p0, mid - 3 * S, p0 + max(6 * S, bw * min(1.0, r["pct"])),
                                  mid + 3 * S, 3 * S, fill=bar_fill, outline="")
-                c.create_text(p1 - 8 * S, mid, text=r["pct_text"], anchor="e", font=f["small"],
+                c.create_text(p1 - 8 * S, mid, text=r.get("pct_text") or f"{(r.get('pct') or 0) * 100:.0f}%", anchor="e", font=f["small"],
                               fill=t["text"])
             else:
                 ink = t[r.get("state_ink", "muted")]
